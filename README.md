@@ -8,6 +8,15 @@ ComfyUI custom nodes for **Matchy Enhance** — plug onto the end of any **Wan 2
 
 ## Install
 
+Via the [Comfy Registry (`@matchylabs`)](https://registry.comfy.org/publishers/matchylabs/nodes/comfyui-matchy-enhance):
+
+```bash
+comfy node install comfyui-matchy-enhance
+export MATCHY_ENHANCE_KEY="ohf_live_..."
+```
+
+Or install manually from Git:
+
 ```bash
 cd ComfyUI/custom_nodes
 git clone https://github.com/abcxz/comfyui-matchy-enhance.git
