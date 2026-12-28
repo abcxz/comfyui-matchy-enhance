@@ -1,0 +1,45 @@
+{
+  "last_node_id": 2,
+  "last_link_id": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MatchyEnhanceVideoFile",
+      "pos": [420, 180],
+      "size": [340, 130],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "vhs_filenames",
+          "type": "VHS_FILENAMES",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "enhanced_mp4_path",
+          "type": "STRING",
+          "links": null,
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MatchyEnhanceVideoFile"
+      },
+      "widgets_values": [
+        "matchy_enhanced",
+        "",
+        ""
+      ]
+    }
+  ],
+  "links": [],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "note": "Set MATCHY_ENHANCE_KEY in your environment (leave api_key widget blank). Wire either video_path from Wan22CloudGenerate / SaveVideo or vhs_filenames from VHS_VideoCombine."
+  },
+  "version": 0.4
+}

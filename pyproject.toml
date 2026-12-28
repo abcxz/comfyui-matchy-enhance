@@ -1,0 +1,14 @@
+[project]
+name = "comfyui-matchy-enhance"
+description = "Remove the plastic AI look from Wan 2.2, LTX-2.5, HunyuanVideo, and Kling clips right inside ComfyUI."
+version = "1.0.0"
+license = { file = "LICENSE" }
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/abcxz/comfyui-matchy-enhance"
+
+[tool.comfy]
+PublisherId = "matchylabs"
+DisplayName = "Matchy Enhance (AI Video Realism)"
+Icon = "https://studio.matchylabs.xyz/enhance/icon.svg"

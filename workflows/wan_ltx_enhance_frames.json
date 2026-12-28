@@ -1,0 +1,51 @@
+{
+  "last_node_id": 2,
+  "last_link_id": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MatchyEnhanceImages",
+      "pos": [460, 180],
+      "size": [360, 130],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "enhanced_images",
+          "type": "IMAGE",
+          "links": null,
+          "slot_index": 0
+        },
+        {
+          "name": "enhanced_mp4_path",
+          "type": "STRING",
+          "links": null,
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MatchyEnhanceImages"
+      },
+      "widgets_values": [
+        16,
+        "matchy_enhanced",
+        ""
+      ]
+    }
+  ],
+  "links": [],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "note": "Set MATCHY_ENHANCE_KEY in your environment (leave api_key widget blank). Wire VAEDecode IMAGE output directly into MatchyEnhanceImages after any Wan 2.2, LTX-2.5, or HunyuanVideo sampler graph."
+  },
+  "version": 0.4
+}
