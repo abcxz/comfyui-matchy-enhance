@@ -2,8 +2,6 @@
 import json
 import os
 import re
-import shutil
-import subprocess
 import tempfile
 import time
 import urllib.error
@@ -416,29 +414,7 @@ def _encode_images_to_mp4(images, fps, out_path):
     except ImportError:
         pass
 
-    # 2. ffmpeg CLI (no shell)
-    ffmpeg_bin = shutil.which("ffmpeg")
-    if ffmpeg_bin:
-        cmd = [
-            ffmpeg_bin,
-            "-y",
-            "-loglevel", "error",
-            "-f", "rawvideo",
-            "-pix_fmt", "rgb24",
-            "-s", f"{width}x{height}",
-            "-r", f"{fps_val:.6f}",
-            "-i", "pipe:0",
-            "-c:v", "libx264",
-            "-preset", "fast",
-            "-crf", "16",
-            "-pix_fmt", "yuv420p",
-            "-movflags", "+faststart",
-            out_path,
-        ]
-        subprocess.run(cmd, input=frames.tobytes(), check=True)
-        return out_path
-
-    # 3. OpenCV fallback
+    # 2. OpenCV fallback
     try:
         import cv2  # type: ignore
 
@@ -453,7 +429,7 @@ def _encode_images_to_mp4(images, fps, out_path):
         return out_path
     except ImportError as exc:
         raise RuntimeError(
-            "Matchy Enhance Frames requires PyAV (av), ffmpeg, or opencv-python (cv2) to encode video."
+            "Matchy Enhance Frames requires PyAV (av, bundled in ComfyUI) or opencv-python (cv2) to encode video."
         ) from exc
 
 
@@ -483,36 +459,10 @@ def _decode_mp4_to_images(mp4_path):
                     frames.append(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
             finally:
                 cap.release()
-        except ImportError:
-            # 3. ffmpeg + ffprobe
-            ffmpeg_bin = shutil.which("ffmpeg")
-            ffprobe_bin = shutil.which("ffprobe")
-            if not ffmpeg_bin or not ffprobe_bin:
-                raise RuntimeError(
-                    "Matchy Enhance Frames requires PyAV (av), opencv-python (cv2), or ffmpeg/ffprobe to decode video."
-                )
-            probe = subprocess.run(
-                [
-                    ffprobe_bin,
-                    "-v", "error",
-                    "-select_streams", "v:0",
-                    "-show_entries", "stream=width,height",
-                    "-of", "csv=p=0:s=x",
-                    mp4_path,
-                ],
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            w_str, h_str = probe.stdout.strip().split("x")
-            w, h = int(w_str), int(h_str)
-            raw = subprocess.run(
-                [ffmpeg_bin, "-loglevel", "error", "-i", mp4_path, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
-                capture_output=True,
-                check=True,
-            ).stdout
-            arr = np.frombuffer(raw, dtype=np.uint8).reshape((-1, h, w, 3))
-            return torch.from_numpy(arr.astype(np.float32) / 255.0)
+        except ImportError as exc:
+            raise RuntimeError(
+                "Matchy Enhance Frames requires PyAV (av, bundled in ComfyUI) or opencv-python (cv2) to decode video."
+            ) from exc
 
     if not frames:
         raise RuntimeError("Enhanced video contained no decodable frames.")

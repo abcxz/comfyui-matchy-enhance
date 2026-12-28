@@ -36,7 +36,7 @@ Leave the optional `api_key` widget blank so credentials are never saved into ex
 ### 1. `Matchy Enhance Frames (Wan / LTX / Hunyuan)`
 - Plugs straight onto the `IMAGE` output of `VAEDecode` (set `fps` to match your sampler — e.g., `16` for Wan 2.2, `24` for LTX-2.5 / HunyuanVideo).
 - Outputs both `enhanced_images` (`IMAGE`) for downstream ComfyUI nodes and `enhanced_mp4_path` (`STRING`) saved in ComfyUI's output folder.
-- Uses PyAV (`av`, bundled in ComfyUI) with automatic `ffmpeg` or `cv2` fallbacks — no extra `pip install` needed.
+- Uses PyAV (`av`, bundled in ComfyUI) with automatic OpenCV (`cv2`) fallback — no external binaries or extra `pip install` needed.
 
 ### 2. `Matchy Enhance Video File (Matchy Labs)`
 - Plugs onto the end of `VHS_VideoCombine` (`vhs_filenames`), `SaveVideo`, `Wan22CloudGenerate` (`mp4_path`), or any `.mp4` / `.mov` / `.webm` file path inside ComfyUI's `input`, `output`, or `temp` directory.
