@@ -182,18 +182,20 @@ def _safe_output_path(out_dir, clip_id, filename_prefix="matchy_enhanced"):
     return resolved
 
 
+VALID_MODES = ("upscale", "realism")
+
+
+def _normalize_mode(mode="upscale"):
+    val = str(mode or "upscale").strip().lower()
+    return val if val in VALID_MODES else "upscale"
+
+
 def _resolve_api_key(api_key=""):
-    token = (
+    return (
         os.environ.get("MATCHY_ENHANCE_KEY", "").strip()
         or os.environ.get("MATCHY_API_KEY", "").strip()
         or (api_key or "").strip()
     )
-    if not token:
-        raise RuntimeError(
-            "Missing MATCHY_ENHANCE_KEY environment variable (recommended so keys stay out of workflow JSONs). "
-            f"Try 1 free 6s clip or get 100 clips for $9 at {ENHANCE_URL}"
-        )
-    return token
 
 
 class _SafeHTTPSRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -299,12 +301,14 @@ def _enhance_file(
     video_path,
     api_key="",
     filename_prefix="matchy_enhanced",
+    mode="upscale",
     poll_interval=2.5,
     max_polls=180,
     allow_temp_file=None,
 ):
     root, base_host, base_port = _resolve_base_url()
     token = _resolve_api_key(api_key)
+    chosen_mode = _normalize_mode(mode)
     resolved = _validate_input_video_path(video_path, allow_temp_file=allow_temp_file)
 
     with open(resolved, "rb") as fh:
@@ -312,11 +316,14 @@ def _enhance_file(
 
     opener = _build_https_opener(root, base_host, base_port)
     upload_headers = {
-        "Authorization": f"Bearer {token}",
         "Content-Type": "application/octet-stream",
         "Content-Length": str(len(data)),
         "X-Name": urllib.parse.quote(os.path.basename(resolved), safe=""),
+        "X-Source": "comfyui-enhance",
+        "X-Mode": chosen_mode,
     }
+    if token:
+        upload_headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(
         f"{root}/api/enhance/clips",
         data=data,
@@ -329,17 +336,24 @@ def _enhance_file(
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="ignore")
         try:
-            msg = json.loads(detail).get("error", detail)
+            err_obj = json.loads(detail)
+            msg = err_obj.get("error", detail)
+            code = err_obj.get("code", "")
         except Exception:
             msg = detail
+            code = ""
+        if exc.code == 402 and code in ("FREE_USED", "FREE_CAP"):
+            raise RuntimeError(f"{msg} Get 100 clips for $9 (no subscription) at {ENHANCE_URL}") from exc
         if exc.code in (401, 402):
-            raise RuntimeError(f"{msg} — get a key or top up at {ENHANCE_URL}") from exc
+            raise RuntimeError(f"{msg} Get a key or top up at {ENHANCE_URL}") from exc
         if exc.code in (413, 415, 429):
             raise RuntimeError(f"Matchy Enhance rejected the clip (HTTP {exc.code}): {msg}") from exc
         raise RuntimeError(f"Matchy Enhance returned HTTP {exc.code}: {msg}") from exc
 
     clip_id = _validate_clip_id(created.get("id"))
-    poll_headers = {"Authorization": f"Bearer {token}"}
+    poll_headers = {}
+    if token:
+        poll_headers["Authorization"] = f"Bearer {token}"
     poll_token = created.get("poll_token")
     if isinstance(poll_token, str) and re.fullmatch(r"[a-f0-9]{64}", poll_token):
         poll_headers["X-Enhance-Token"] = poll_token
@@ -357,6 +371,11 @@ def _enhance_file(
             result_url = state.get("result") or ""
             if not result_url:
                 raise RuntimeError(f"Clip {clip_id} finished without a result URL.")
+            if state.get("clean") is False:
+                print(
+                    f"[Matchy Enhance] Saved watermarked 5s preview ({chosen_mode}). "
+                    f"Get 100 clean clips for $9 (no subscription): {ENHANCE_URL}"
+                )
             download_url = _validate_download_url(result_url, root, base_host, base_port)
             out_dir = _get_output_dir()
             return _download_to_output(opener, download_url, out_dir, clip_id, filename_prefix)
@@ -491,7 +510,14 @@ class MatchyEnhanceVideoFileNode:
                     "STRING",
                     {
                         "default": "",
-                        "tooltip": "Leave blank and set MATCHY_ENHANCE_KEY env var so credentials are never saved in workflow JSONs.",
+                        "tooltip": "Optional. Leave blank to run 1 free 5s watermarked preview, or set MATCHY_ENHANCE_KEY env var for clean clips.",
+                    },
+                ),
+                "mode": (
+                    ["upscale", "realism"],
+                    {
+                        "default": "upscale",
+                        "tooltip": "upscale: GPU HD restoration & sharpening. realism: camera-realism finishing to remove plastic AI look.",
                     },
                 ),
             },
@@ -502,9 +528,9 @@ class MatchyEnhanceVideoFileNode:
     FUNCTION = "enhance"
     CATEGORY = "video/enhance"
 
-    def enhance(self, filename_prefix="matchy_enhanced", video_path="", vhs_filenames=None, api_key=""):
+    def enhance(self, filename_prefix="matchy_enhanced", video_path="", vhs_filenames=None, api_key="", mode="upscale"):
         chosen = _pick_video_path(video_path, vhs_filenames)
-        out_path = _enhance_file(chosen, api_key=api_key, filename_prefix=filename_prefix)
+        out_path = _enhance_file(chosen, api_key=api_key, filename_prefix=filename_prefix, mode=mode)
         return (out_path,)
 
 
@@ -522,7 +548,14 @@ class MatchyEnhanceImagesNode:
                     "STRING",
                     {
                         "default": "",
-                        "tooltip": "Leave blank and set MATCHY_ENHANCE_KEY env var so credentials are never saved in workflow JSONs.",
+                        "tooltip": "Optional. Leave blank to run 1 free 5s watermarked preview, or set MATCHY_ENHANCE_KEY env var for clean clips.",
+                    },
+                ),
+                "mode": (
+                    ["upscale", "realism"],
+                    {
+                        "default": "upscale",
+                        "tooltip": "upscale: GPU HD restoration & sharpening. realism: camera-realism finishing to remove plastic AI look.",
                     },
                 ),
             },
@@ -533,7 +566,7 @@ class MatchyEnhanceImagesNode:
     FUNCTION = "enhance"
     CATEGORY = "video/enhance"
 
-    def enhance(self, images, fps=16.0, filename_prefix="matchy_enhanced", api_key=""):
+    def enhance(self, images, fps=16.0, filename_prefix="matchy_enhanced", api_key="", mode="upscale"):
         n_frames = int(images.shape[0]) if hasattr(images, "shape") else len(images)
         fps_val = float(fps)
         if n_frames <= 0:
@@ -550,6 +583,7 @@ class MatchyEnhanceImagesNode:
                 tmp_mp4,
                 api_key=api_key,
                 filename_prefix=filename_prefix,
+                mode=mode,
                 allow_temp_file=tmp_mp4,
             )
         finally:

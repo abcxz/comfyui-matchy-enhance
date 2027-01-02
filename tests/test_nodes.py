@@ -194,12 +194,49 @@ class MatchyEnhanceNodesTests(unittest.TestCase):
         self.assertEqual(nodes._pick_video_path("", vhs), "/tmp/render-audio.mp4")
         self.assertEqual(nodes._pick_video_path("/tmp/explicit.mov", vhs), "/tmp/explicit.mov")
 
-    def test_missing_api_key_raises_helpful_error(self):
+    def test_missing_api_key_returns_empty_for_free_trial(self):
         with mock.patch.dict(os.environ, {"MATCHY_ENHANCE_KEY": "", "MATCHY_API_KEY": ""}, clear=False):
-            with self.assertRaises(RuntimeError) as ctx:
-                nodes._resolve_api_key("")
-            self.assertIn("MATCHY_ENHANCE_KEY", str(ctx.exception))
-            self.assertIn("studio.matchylabs.xyz/enhance?src=comfyui-enhance", str(ctx.exception))
+            self.assertEqual(nodes._resolve_api_key(""), "")
+
+    def test_zero_key_free_trial_uses_poll_token_and_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            in_dir = os.path.join(tmp, "input")
+            out_dir = os.path.join(tmp, "output")
+            os.makedirs(in_dir)
+            os.makedirs(out_dir)
+            clip_path = os.path.join(in_dir, "wan_out.mp4")
+            with open(clip_path, "wb") as fh:
+                fh.write(FAKE_MP4)
+
+            seen = []
+
+            class _MockOpener:
+                def open(self, req, timeout=180):
+                    url = req.full_url if hasattr(req, "full_url") else req
+                    seen.append((req.get_method(), url, {k.lower(): v for k, v in req.header_items()}))
+                    if url.endswith("/api/enhance/clips"):
+                        return _FakeResp(json.dumps({"id": VALID_CLIP_ID, "poll_token": "b" * 64}).encode())
+                    if url.endswith(f"/api/enhance/clips/{VALID_CLIP_ID}"):
+                        return _FakeResp(json.dumps({"status": "done", "clean": False, "result": "/api/enhance/file/out.preview?exp=9&sig=b"}).encode())
+                    return _FakeResp(b"PREVIEW-MP4")
+
+            with mock.patch.dict(os.environ, {"MATCHY_ENHANCE_KEY": "", "MATCHY_API_KEY": ""}, clear=False):
+                with mock.patch.object(nodes, "_get_allowed_input_dirs", return_value=[os.path.realpath(in_dir)]):
+                    with mock.patch.object(nodes, "_get_output_dir", return_value=os.path.realpath(out_dir)):
+                        with mock.patch.object(nodes, "_build_https_opener", return_value=_MockOpener()):
+                            saved = nodes.MatchyEnhanceVideoFileNode().enhance(
+                                filename_prefix="wan_trial",
+                                video_path=clip_path,
+                                mode="upscale",
+                            )[0]
+
+            self.assertTrue(os.path.isfile(saved))
+            self.assertNotIn("authorization", seen[0][2])
+            self.assertEqual(seen[0][2].get("x-source"), "comfyui-enhance")
+            self.assertEqual(seen[0][2].get("x-mode"), "upscale")
+            self.assertNotIn("authorization", seen[1][2])
+            self.assertEqual(seen[1][2].get("x-enhance-token"), "b" * 64)
+            self.assertNotIn("authorization", seen[2][2])
 
     def test_enhance_file_end_to_end_happy_path(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -220,7 +257,7 @@ class MatchyEnhanceNodesTests(unittest.TestCase):
                     if url.endswith("/api/enhance/clips"):
                         return _FakeResp(json.dumps({"id": VALID_CLIP_ID, "poll_token": "a" * 64}).encode())
                     if url.endswith(f"/api/enhance/clips/{VALID_CLIP_ID}"):
-                        return _FakeResp(json.dumps({"status": "done", "result": "/api/enhance/file/out.clean?exp=9&sig=b"}).encode())
+                        return _FakeResp(json.dumps({"status": "done", "clean": True, "result": "/api/enhance/file/out.clean?exp=9&sig=b"}).encode())
                     return _FakeResp(b"ENHANCED-MP4")
 
             with mock.patch.dict(os.environ, {"MATCHY_ENHANCE_KEY": "ohf_live_test"}, clear=False):
@@ -230,6 +267,7 @@ class MatchyEnhanceNodesTests(unittest.TestCase):
                             saved = nodes.MatchyEnhanceVideoFileNode().enhance(
                                 filename_prefix="wan_finish",
                                 video_path=clip_path,
+                                mode="realism",
                             )[0]
 
             self.assertTrue(os.path.isfile(saved))
@@ -237,6 +275,7 @@ class MatchyEnhanceNodesTests(unittest.TestCase):
                 self.assertEqual(fh.read(), b"ENHANCED-MP4")
             self.assertEqual(seen[0][0], "POST")
             self.assertEqual(seen[0][1], "https://studio.matchylabs.xyz/api/enhance/clips")
+            self.assertEqual({k.lower(): v for k, v in seen[0][2].items()}.get("x-mode"), "realism")
             # Download request must not send Authorization header
             self.assertEqual(seen[2][0], "GET")
             self.assertNotIn("Authorization", seen[2][2])
